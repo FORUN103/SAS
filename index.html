@@ -207,7 +207,238 @@ function endGame(result, line) {
   document.getElementById('wins').textContent = playerWins;
   document.getElementById('losses').textContent = botWins;
   document.getElementById('draws').textContent = draws;
+}<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Крестики-нолики</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 20px; font-size: 1.8rem; text-align: center; }
+    .controls {
+      display: flex;
+      gap: 15px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    select, button {
+      padding: 10px 16px;
+      font-size: 1rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    select { background: #16213e; color: #eee; }
+    button {
+      background: #0f3460;
+      color: #eee;
+      transition: background 0.3s;
+    }
+    button:hover { background: #e94560; }
+    .status {
+      font-size: 1.2rem;
+      margin-bottom: 15px;
+      min-height: 1.5em;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 80px);
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .cell {
+      width: 80px;
+      height: 80px;
+      background: #16213e;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    .cell:hover:not(.taken) { background: #1a1a4e; }
+    .cell.x { color: #e94560; }
+    .cell.o { color: #4ecca3; }
+    .cell.win {
+      background: #4ecca3;
+      animation: pulse 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.05); }
+    }
+    .score {
+      display: flex;
+      gap: 20px;
+      font-size: 1rem;
+      margin-bottom: 15px;
+    }
+    .score span { padding: 8px 16px; background: #16213e; border-radius: 6px; }
+    @media (max-width: 400px) {
+      .board { grid-template-columns: repeat(3, 70px); gap: 6px; }
+      .cell { width: 70px; height: 70px; font-size: 2rem; }
+    }
+  </style>
+</head>
+<body>
+  <h1>🎮 Крестики-нолики</h1>
+  <div class="controls">
+    <select id="difficulty">
+      <option value="easy">Лёгкий</option>
+      <option value="medium" selected>Средний</option>
+      <option value="hard">Сложный</option>
+    </select>
+    <button onclick="newGame()">Новая игра</button>
+  </div>
+  <div class="score">
+    <span>Вы: <b id="wins">0</b></span>
+    <span>Бот: <b id="losses">0</b></span>
+    <span>Ничьи: <b id="draws">0</b></span>
+  </div>
+  <div class="status" id="status">Ваш ход (X)</div>
+  <div class="board" id="board"></div>
+
+<script>
+let board = Array(9).fill(null);
+let playerWins = 0, botWins = 0, draws = 0;
+const winLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+function createBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.index = i;
+    cell.onclick = () => playerMove(i);
+    boardEl.appendChild(cell);
+  }
 }
+
+function render() {
+  const cells = document.querySelectorAll('.cell');
+  cells.forEach((c, i) => {
+    c.textContent = board[i] === 'X' ? '✗' : (board[i] === 'O' ? '○' : '');
+    c.className = 'cell' + (board[i] ? '.' + board[i].toLowerCase() : '') + (board[i] ? ' taken' : '');
+  });
+}
+
+function checkWin(b) {
+  for (const line of winLines) {
+    const [a, b1, c] = line;
+    if (b[a] && b[a] === b[b1] && b[a] === b[c]) return { winner: b[a], line };
+  }
+  return null;
+}
+
+function isFull(b) { return !b.includes(null); }
+
+function playerMove(i) {
+  if (board[i] || checkWin(board)) return;
+  board[i] = 'X';
+  render();
+  const result = checkWin(board);
+  if (result) endGame('win', result.line);
+  else if (isFull(board)) endGame('draw');
+  else botMove();
+}
+
+function botMove() {
+  document.getElementById('status').textContent = 'Ход бота...';
+  setTimeout(() => {
+    const diff = document.getElementById('difficulty').value;
+    let move;
+    if (diff === 'easy') {
+      const empty = board.map((v, i) => v === null ? i : -1).filter(v => v >= 0);
+      move = empty[Math.floor(Math.random() * empty.length)];
+    } else if (diff === 'medium') {
+      move = findWinMove('O') ?? findWinMove('X') ?? getRandomEmpty();
+    } else {
+      move = minimax(board, 'O').index;
+    }
+    board[move] = 'O';
+    render();
+    const result = checkWin(board);
+    if (result) endGame('lose', result.line);
+    else if (isFull(board)) endGame('draw');
+    else document.getElementById('status').textContent = 'Ваш ход (X)';
+  }, 300);
+}
+
+function findWinMove(player) {
+  for (const line of winLines) {
+    const [a, b1, c] = line;
+    const vals = [board[a], board[b1], board[c]];
+    if (vals.filter(v => v === player).length === 2 && vals.includes(null)) {
+      return line[vals.indexOf(null)];
+    }
+  }
+  return null;
+}
+
+function getRandomEmpty() {
+  const empty = board.map((v, i) => v === null ? i : -1).filter(v => v >= 0);
+  return empty[Math.floor(Math.random() * empty.length)];
+}
+
+function minimax(b, player) {
+  const avail = b.map((v, i) => v === null ? i : -1).filter(v => v >= 0);
+  const result = checkWin(b);
+  if (result && result.winner === 'O') return { score: 10 };
+  if (result && result.winner === 'X') return { score: -10 };
+  if (!avail.length) return { score: 0 };
+  
+  const moves = avail.map(i => {
+    b[i] = player;
+    const res = minimax(b, player === 'O' ? 'X' : 'O');
+    res.index = i;
+    b[i] = null;
+    return res;
+  });
+  
+  if (player === 'O') {
+    return moves.reduce((a, c) => a.score > c.score ? a : c);
+  } else {
+    return moves.reduce((a, c) => a.score < c.score ? a : c);
+  }
+}
+
+function endGame(result, line) {
+  if (line) line.forEach(i => document.querySelector(`.cell[data-index="${i}"]`).classList.add('win'));
+  const status = document.getElementById('status');
+  if (result === 'win') { playerWins++; status.textContent = '🎉 Победа!'; }
+  else if (result === 'lose') { botWins++; status.textContent = '😔 Поражение...'; }
+  else { draws++; status.textContent = '🤝 Ничья!'; }
+  document.getElementById('wins').textContent = playerWins;
+  document.getElementById('losses').textContent = botWins;
+  document.getElementById('draws').textContent = draws;
+}
+
+function newGame() {
+  board.fill(null);
+  createBoard();
+  document.getElementById('status').textContent = 'Ваш ход (X)';
+}
+
+newGame();
+</script>
+</body>
+</html>
+
 
 function newGame() {
   board.fill(null);
